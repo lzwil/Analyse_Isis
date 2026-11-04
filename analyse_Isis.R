@@ -9,8 +9,9 @@ library(missMDA)
 library(GPArotation)
 library(explor)
 library(ggrepel)
+library(ade4)
 
-setwd("C:\\Users\\leozw\\Desktop\\these_Isis")
+setwd("C:/Users/leozw/Documents/R/Analyse_Isis")
 list.files()
 
 data <- read.xlsx("export_spss Isis 14.10.26.xlsx")
@@ -121,6 +122,7 @@ res <- MCA(acm_df, ncp = 50, graph = FALSE)
 
 # ---- 3. Valeurs propres ----
 res$eig # Regarder la distribution des eigenvalue et leur pourcentage
+res$var$coord
 fviz_screeplot(res, addlabels = TRUE, ncp = 5)
 
 # ---- 4. Plans 1/2, 2/3, 1/3 (non tournés) ----
@@ -131,7 +133,7 @@ fviz_screeplot(res, addlabels = TRUE, ncp = 5)
 for (ax in list(c(1,2), c(2,3), c(1,3)))
   print(fviz_mca_var(res, axes = ax, repel = TRUE, col.var = "contrib",
                      gradient.cols = c("grey60", "orange", "red"),
-                     select.var = list(contrib = 15)))
+                     select.var = list(contrib = 25)))
 
 # ---- 5. Rotation oblimin sur k axes ----
 k   <- 3
@@ -171,12 +173,249 @@ plot_pair("F1", "F2"); plot_pair("F2", "F3"); plot_pair("F1", "F3")
 
 
 
+######################## MV ###############################
+
+# Variables imposées a priori
+vars_forced <- c("I_Centre", "Age_An")
+
+# Variables candidates ENVU
+vars_envu <- c(
+  "E_A_0CarnetdeSante",
+  "E_B_0SuiviMed",
+  "E_ToutesSecu150721",
+  "E_D_Descol012019",
+  "E_TousLogements150721",
+  "E_ToutesASE150721",
+  "E_H_ParentIsole",
+  "E_O_InsecuAliment",
+  "E_I_0Entourage",
+  "C_IOTF3normal0",
+  "C_NbPassSaup365derniersJ"
+)
+
+vars_analyse <- c(
+  vars_forced,
+  vars_envu,
+  "C_Nbcaries",
+  "C_IndiceCO"
+)
+
+# Enlever NA
+data_step <- data6 %>%
+  select(all_of(vars_analyse)) %>%
+  filter(if_all(everything(), ~ !is.na(.)))
+nrow(data_step)
+
+# MODELE CARIES
+
+# Modèle de base : centre et âge
+m_caries_base <- glm.nb(
+  C_Nbcaries ~ I_Centre + Age_An,
+  data = data_step
+)
+
+# Modèle complet
+m_caries_complet <- glm.nb(
+  C_Nbcaries ~ I_Centre + Age_An +
+    E_A_0CarnetdeSante +
+    E_B_0SuiviMed +
+    E_ToutesSecu150721 +
+    E_D_Descol012019 +
+    E_TousLogements150721 +
+    E_ToutesASE150721 +
+    E_H_ParentIsole +
+    E_O_InsecuAliment +
+    E_I_0Entourage +
+    C_IOTF3normal0 +
+    C_NbPassSaup365derniersJ,
+  data = data_step
+)
+
+# AIC ascendant. On rajoute une a une les variables envu
+m_caries_AIC_up <- stepAIC(
+  m_caries_base,
+  scope = list(
+    lower = formula(m_caries_base),
+    upper = formula(m_caries_complet)
+  ),
+  direction = "forward"
+)
+
+
+# AIC descendant
+m_caries_AIC_down <- stepAIC(
+  m_caries_complet,
+  scope = list(
+    lower = formula(m_caries_base),
+    upper = formula(m_caries_complet)
+  ),
+  direction = "backward"
+)
+
+# BIC ascendant
+m_caries_BIC_up <- stepAIC(
+  m_caries_base,
+  scope = list(
+    lower = formula(m_caries_base),
+    upper = formula(m_caries_complet)
+  ),
+  direction = "forward",
+  k = log(nrow(data_step))
+)
+
+
+# BIC descendant
+m_caries_BIC_down <- stepAIC(
+  m_caries_complet,
+  scope = list(
+    lower = formula(m_caries_base),
+    upper = formula(m_caries_complet)
+  ),
+  direction = "backward",
+  k = log(nrow(data_step))
+)
+
+# ---- 4. MODELE INDICE CO ----
+
+# Modèle de base : centre et âge
+m_co_base <- glm.nb(
+  C_IndiceCO ~ I_Centre + Age_An,
+  data = data_step
+)
+
+# Modèle complet
+m_co_complet <- glm.nb(
+  C_IndiceCO ~ I_Centre + Age_An +
+    E_A_0CarnetdeSante +
+    E_B_0SuiviMed +
+    E_ToutesSecu150721 +
+    E_D_Descol012019 +
+    E_TousLogements150721 +
+    E_ToutesASE150721 +
+    E_H_ParentIsole +
+    E_O_InsecuAliment +
+    E_I_0Entourage +
+    C_IOTF3normal0 +
+    C_NbPassSaup365derniersJ,
+  data = data_step
+)
+
+# AIC ascendant
+m_co_AIC_up <- stepAIC(
+  m_co_base,
+  scope = list(
+    lower = formula(m_co_base),
+    upper = formula(m_co_complet)
+  ),
+  direction = "forward"
+)
+
+# AIC descendant
+m_co_AIC_down <- stepAIC(
+  m_co_complet,
+  scope = list(
+    lower = formula(m_co_base),
+    upper = formula(m_co_complet)
+  ),
+  direction = "backward"
+)
+
+# BIC ascendant
+m_co_BIC_up <- stepAIC(
+  m_co_base,
+  scope = list(
+    lower = formula(m_co_base),
+    upper = formula(m_co_complet)
+  ),
+  direction = "forward",
+  k = log(nrow(data_step))
+)
+
+# BIC descendant
+m_co_BIC_down <- stepAIC(
+  m_co_complet,
+  scope = list(
+    lower = formula(m_co_base),
+    upper = formula(m_co_complet)
+  ),
+  direction = "backward",
+  k = log(nrow(data_step))
+)
+
+# ---- 5. COMPARAISON DES MODELES ----
+
+comparaison <- data.frame(
+  modele = c(
+    "Caries AIC ascendant",
+    "Caries AIC descendant",
+    "Caries BIC ascendant",
+    "Caries BIC descendant",
+    "CO AIC ascendant",
+    "CO AIC descendant",
+    "CO BIC ascendant",
+    "CO BIC descendant"
+  ),
+  AIC = c(
+    AIC(m_caries_AIC_up),
+    AIC(m_caries_AIC_down),
+    AIC(m_caries_BIC_up),
+    AIC(m_caries_BIC_down),
+    AIC(m_co_AIC_up),
+    AIC(m_co_AIC_down),
+    AIC(m_co_BIC_up),
+    AIC(m_co_BIC_down)
+  ),
+  BIC = c(
+    BIC(m_caries_AIC_up),
+    BIC(m_caries_AIC_down),
+    BIC(m_caries_BIC_up),
+    BIC(m_caries_BIC_down),
+    BIC(m_co_AIC_up),
+    BIC(m_co_AIC_down),
+    BIC(m_co_BIC_up),
+    BIC(m_co_BIC_down)
+  ),
+  n = c(
+    nobs(m_caries_AIC_up),
+    nobs(m_caries_AIC_down),
+    nobs(m_caries_BIC_up),
+    nobs(m_caries_BIC_down),
+    nobs(m_co_AIC_up),
+    nobs(m_co_AIC_down),
+    nobs(m_co_BIC_up),
+    nobs(m_co_BIC_down)
+  )
+)
+
+comparaison
 
 
 
+# ---- 6. RESULTATS DES MODELES ----
+
+summary(m_caries_AIC_up)
+summary(m_caries_AIC_down)
+summary(m_caries_BIC_up)
+summary(m_caries_BIC_down)
+summary(m_co_AIC_up)
+summary(m_co_AIC_down)
+summary(m_co_BIC_up)
+summary(m_co_BIC_down)
 
 
 
+broom::tidy(m_caries_AIC_down,
+            exponentiate = TRUE,
+            conf.int = TRUE)
 
 
+# Composition des modeles
+formula(m_caries_AIC_up)
+formula(m_caries_AIC_down)
+formula(m_caries_BIC_up)
+formula(m_caries_BIC_down)
 
+formula(m_co_AIC_up)
+formula(m_co_AIC_down)
+formula(m_co_BIC_up)
+formula(m_co_BIC_down)
