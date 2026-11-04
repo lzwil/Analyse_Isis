@@ -213,7 +213,7 @@ m_caries_base <- glm.nb(
   C_Nbcaries ~ I_Centre + Age_An,
   data = data_step
 )
-
+summary(m_caries_base)
 # Modèle complet
 m_caries_complet <- glm.nb(
   C_Nbcaries ~ I_Centre + Age_An +
@@ -231,6 +231,9 @@ m_caries_complet <- glm.nb(
   data = data_step
 )
 
+# AIC et BIC sont des critères de comparaison de modèles 
+# il cherchent un compromis entre la qualité de l'ajustement (est ce que le modèle explique bien les données observées)
+# et la complexité du modèle (un modèle avec trop de variables devient inutilement complexe)
 # AIC ascendant. On rajoute une a une les variables envu
 m_caries_AIC_up <- stepAIC(
   m_caries_base,
