@@ -1,12 +1,6 @@
 ######################## MV ###############################
 
-# ---- Age en classes ----
-# right = FALSE : intervalles [a, b[ -> <6 = [-Inf,6[, 6-11 = [6,12[, >=12 = [12,Inf[
-data6 <- data6 %>%
-  mutate(Age_Classe = cut(Age_An, breaks = c(-Inf, 6, Inf),
-                          labels = c("<6", ">6"),
-                          right = FALSE))
-table(data6$Age_Classe, useNA = "ifany")   # vérifier les effectifs
+table(data_age$Age_Classe, useNA = "ifany")   # vérifier les effectifs
 
 # Variables imposées a priori
 vars_forced <- c("I_Centre", "Age_Classe")
@@ -35,7 +29,7 @@ vars_analyse <- c(
 )
 
 # Enlever NA
-data_step <- data6 %>%
+data_step <- data_age %>%
   dplyr::select(all_of(vars_analyse)) %>%
   filter(if_all(everything(), ~ !is.na(.)))
 nrow(data_step)
@@ -227,9 +221,8 @@ comparaison <- data.frame(
 )
 
 comparaison
+
 summary(m_co_complet)
-
-
 summary(m_caries_AIC_up)
 summary(m_caries_AIC_down)
 summary(m_caries_BIC_up)
@@ -239,13 +232,14 @@ summary(m_co_AIC_down)
 summary(m_co_BIC_up)
 summary(m_co_BIC_down)
 
-
+AIC(m_caries_AIC_up, m_caries_AIC_down)
+AIC(m_co_AIC_up, m_co_AIC_down)
 
 #caries
 m_caries_param84 <- glm.nb(
   C_Nbcaries ~ I_Centre + Age_Classe +
     M_cl6.26param84,
-  data = data6
+  data = data_age
 )
 
 # C_IndiceCO
