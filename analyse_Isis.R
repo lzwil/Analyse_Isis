@@ -14,7 +14,7 @@ library(haven)
 library(irr)
 
 
-setwd("C:\\Users\\leozw\\Desktop\\Analyse_Isis-main")
+setwd("C:\\Users\\leozw\\Desktop\\these_Isis")
 
 # Lire fichier SPSS 
 dataSAV <- read_sav("ENVURG DATA 03.09.26.sav")
@@ -782,544 +782,368 @@ kappa_result
 
 
 
+############################################################
+# NOUVEAUX MODELES MULTIVARIES – FRENCHCHILD INDEX
+# Vérification préalable des variables
+############################################################
 
-
-
-
-
-
-
-
-
-
-################### VARIABLES POUR GLM #######################
-
-# Variables candidates ENVU
-vars_envu <- c(
-  "E_A_0CarnetdeSante", 
-  "E_B_0SuiviMed", 
-  "E_ToutesSecu150721",
-  "E_D_Descol012019", 
-  "E_TousLogements150721", 
-  "E_ToutesASE150721",
-  "E_H_ParentIsole", 
-  "E_O_InsecuAliment", 
-  "E_I_0Entourage",
-  "C_IOTF3normal0", 
-  "E_M_Allophonie", 
-  "E_L_MobilitéRecente", 
-  "C_NbPassSaup365derniersJ",
-  "M_cl6.26param84"
+# Variables du niveau 1
+vars_niveau1 <- c(
+  "E_TousLogements150721",
+  "E_O_InsecuAliment"
 )
 
-
-################ fonction pour afficher ODDS RATIO ###############
-
-or_table <- function(m) {
-  est <- cbind(OR = exp(coef(m)), exp(confint.default(m)))
-  colnames(est) <- c("OR", "IC2.5", "IC97.5")
-  round(cbind(est, p = summary(m)$coefficients[, 4]), 3)
-}
-
-
-################ GLM BN avec C et CO pour age (< 6/>6) ###################
-options(na.action = "na.omit")
-
-
-# ---- Age en classes ----
-dataAgeClasse <- dataSAV %>%
-  mutate(Age_Classe = cut(Age_An, breaks = c(-Inf, 6, Inf),
-                          labels = c("<6", ">= 6"), right = FALSE))
-
-
-glm_BN_C <- glm(C_Nbcaries ~ I_Centre + Age_Classe,
-                data = dataAgeClasse, family = negative.binomial(theta = 1))
-summary(glm_BN_C)
-or_table(glm_BN_C)
-
-glm_BN_CO <- glm(C_IndiceCO ~ I_Centre + Age_Classe,
-                data = dataAgeClasse, family = negative.binomial(theta = 1), na.action = na.omit)
-summary(glm_BN_CO)
-or_table(glm_BN_CO)
-
-
-
-
-################ GLM logistique avec CC6 pour age (<6 / >=6) ###################
-options(na.action = "na.omit")
-
-# ---- Age en classes + CC6 en facteur binaire ----
-dataAgeClasse <- dataSAV %>%
-  mutate(
-    Age_Classe = cut(
-      Age_An,
-      breaks = c(-Inf, 6, Inf),
-      labels = c("<6", ">=6"),
-      right = FALSE
-    ),
-    CC6 = haven::as_factor(CC6)
-  )
-
-table(dataAgeClasse$CC6, useNA = "ifany")   # vérifier le codage (l'événement = 2e modalité)
-table(dataAgeClasse$Age_Classe, dataAgeClasse$CC6, useNA = "ifany")
-
-# ---- GLM logistique ----
-glm_log_CC6 <- glm(CC6 ~ I_Centre + Age_Classe, data = dataAgeClasse, family = binomial)
-summary(glm_log_CC6)
-
-
-# ---- Odds ratios avec IC à 95 % ----
-exp(cbind(OR = coef(glm_log_CC6), confint.default(glm_log_CC6)))
-or_table(glm_log_CC6)
-
-
-######################## MV ###############################
-
-# Variables imposées a priori
-vars_forced <- c("I_Centre", "Age_An")
-
-# Variables candidates ENVU
-vars_envu <- c(
-  "E_B_0SuiviMed",
-  "E_ToutesSecu150721",
-  "E_D_Descol012019",
-  "E_TousLogements150721",
+# Variables du niveau 3
+vars_niveau3 <- c(
   "E_ToutesASE150721",
   "E_H_ParentIsole",
-  "E_O_InsecuAliment",
   "E_I_0Entourage",
-  "C_IOTF3normal0",
-  "E_M_Allophonie",
-  "E_L_MobilitéRecente",
-  "E_A_0CarnetdeSante"
-)
-
-vars_analyse <- c(vars_forced, vars_envu, "C_Nbcaries", "C_IndiceCO")
-
-# Enlever NA
-data_step <- dataAgeClasse %>%
-  dplyr::select(all_of(vars_analyse)) %>%
-  filter(if_all(everything(), ~ !is.na(.)))
-nrow(data_step)
-
-# MODELE CARIES
-
-# Modèle de base : centre et âge
-m_caries_base <- glm.nb(C_Nbcaries ~ I_Centre + Age_An, data = data_step)
-summary(m_caries_base)
-# Modèle complet
-m_caries_complet <- glm.nb(
-  C_Nbcaries ~ I_Centre + Age_An +
-    E_A_0CarnetdeSante +
-    E_B_0SuiviMed +
-    E_ToutesSecu150721 +
-    E_D_Descol012019 +
-    E_TousLogements150721 +
-    E_ToutesASE150721 +
-    E_H_ParentIsole +
-    E_O_InsecuAliment +
-    E_I_0Entourage +
-    C_IOTF3normal0 +
-    E_M_Allophonie +
-    E_L_MobilitéRecente,
-  data = data_step
-)
-
-# AIC et BIC sont des critères de comparaison de modèles
-# il cherchent un compromis entre la qualité de l'ajustement (est ce que le modèle explique bien les données observées)
-# et la complexité du modèle (un modèle avec trop de variables devient inutilement complexe)
-# AIC ascendant. On rajoute une a une les variables envu
-# stepAIC s'arrete quand aucun changement de variable (rajout ou suppression) n'améliore l'AIC.
-m_caries_AIC_up <- stepAIC(
-  m_caries_base,
-  scope = list(
-    lower = formula(m_caries_base),
-    upper = formula(m_caries_complet)
-  ),
-  direction = "forward"
-)
-
-
-# AIC descendant
-m_caries_AIC_down <- stepAIC(
-  m_caries_complet,
-  scope = list(
-    lower = formula(m_caries_base),
-    upper = formula(m_caries_complet)
-  ),
-  direction = "backward"
-)
-
-# BIC ascendant
-m_caries_BIC_up <- stepAIC(
-  m_caries_base,
-  scope = list(
-    lower = formula(m_caries_base),
-    upper = formula(m_caries_complet)
-  ),
-  direction = "forward",
-  k = log(nrow(data_step))
-)
-
-
-# BIC descendant
-m_caries_BIC_down <- stepAIC(
-  m_caries_complet,
-  scope = list(
-    lower = formula(m_caries_base),
-    upper = formula(m_caries_complet)
-  ),
-  direction = "backward",
-  k = log(nrow(data_step))
-)
-
-# ---- 4. MODELE INDICE CO ----
-
-# Modèle de base : centre et âge
-m_co_base <- glm.nb(C_IndiceCO ~ I_Centre + Age_An, data = data_step)
-
-# Modèle complet
-m_co_complet <- glm.nb(
-  C_IndiceCO ~ I_Centre + Age_An +
-    E_A_0CarnetdeSante +
-    E_B_0SuiviMed +
-    E_ToutesSecu150721 +
-    E_D_Descol012019 +
-    E_TousLogements150721 +
-    E_ToutesASE150721 +
-    E_H_ParentIsole +
-    E_O_InsecuAliment +
-    E_I_0Entourage +
-    C_IOTF3normal0 +
-    E_M_Allophonie +
-    E_L_MobilitéRecente,
-  data = data_step
-)
-
-# AIC ascendant
-m_co_AIC_up <- stepAIC(m_co_base,
-                       scope = list(lower = formula(m_co_base), upper = formula(m_co_complet)),
-                       direction = "forward")
-
-# AIC descendant
-m_co_AIC_down <- stepAIC(
-  m_co_complet,
-  scope = list(lower = formula(m_co_base), upper = formula(m_co_complet)),
-  direction = "backward"
-)
-
-# BIC ascendant
-m_co_BIC_up <- stepAIC(
-  m_co_base,
-  scope = list(lower = formula(m_co_base), upper = formula(m_co_complet)),
-  direction = "forward",
-  k = log(nrow(data_step))
-)
-
-# BIC descendant
-m_co_BIC_down <- stepAIC(
-  m_co_complet,
-  scope = list(lower = formula(m_co_base), upper = formula(m_co_complet)),
-  direction = "backward",
-  k = log(nrow(data_step))
-)
-
-# ---- 5. COMPARAISON DES MODELES ----
-
-comparaison <- data.frame(
-  modele = c(
-    "Caries AIC ascendant",
-    "Caries AIC descendant",
-    "Caries BIC ascendant",
-    "Caries BIC descendant",
-    "CO AIC ascendant",
-    "CO AIC descendant",
-    "CO BIC ascendant",
-    "CO BIC descendant"
-  ),
-  AIC = c(
-    AIC(m_caries_AIC_up),
-    AIC(m_caries_AIC_down),
-    AIC(m_caries_BIC_up),
-    AIC(m_caries_BIC_down),
-    AIC(m_co_AIC_up),
-    AIC(m_co_AIC_down),
-    AIC(m_co_BIC_up),
-    AIC(m_co_BIC_down)
-  ),
-  BIC = c(
-    BIC(m_caries_AIC_up),
-    BIC(m_caries_AIC_down),
-    BIC(m_caries_BIC_up),
-    BIC(m_caries_BIC_down),
-    BIC(m_co_AIC_up),
-    BIC(m_co_AIC_down),
-    BIC(m_co_BIC_up),
-    BIC(m_co_BIC_down)
-  ),
-  n = c(
-    nobs(m_caries_AIC_up),
-    nobs(m_caries_AIC_down),
-    nobs(m_caries_BIC_up),
-    nobs(m_caries_BIC_down),
-    nobs(m_co_AIC_up),
-    nobs(m_co_AIC_down),
-    nobs(m_co_BIC_up),
-    nobs(m_co_BIC_down)
-  )
-)
-
-comparaison
-
-
-
-# ---- 6. RESULTATS DES MODELES ----
-
-summary(m_caries_AIC_up)
-summary(m_caries_AIC_down)
-summary(m_caries_BIC_up)
-summary(m_caries_BIC_down)
-summary(m_co_AIC_up)
-summary(m_co_AIC_down)
-summary(m_co_BIC_up)
-summary(m_co_BIC_down)
-
-
-
-broom::tidy(m_caries_AIC_down,
-            exponentiate = TRUE,
-            conf.int = TRUE)
-
-
-# Composition des modeles
-formula(m_caries_AIC_up)
-formula(m_caries_AIC_down)
-formula(m_caries_BIC_up)
-formula(m_caries_BIC_down)
-
-formula(m_co_AIC_up)
-formula(m_co_AIC_down)
-formula(m_co_BIC_up)
-formula(m_co_BIC_down)
-
-
-###################### GM NB ###########################
-######################## MV LOGISTIQUE : CC6 ###############################
-
-
-# ---- Outcome CC6 en facteur binaire (la 2e modalité est l'événement modélisé) ----
-table(data_age$CC6, useNA = "ifany")   # vérifier le codage avant de continuer
-
-# Variables imposées a priori
-vars_forced <- c("I_Centre", "Age_Classe")
-
-# Variables candidates ENVU
-vars_envu <- c(
-  "E_A_0CarnetdeSante",
-  "E_B_0SuiviMed",
-  "E_ToutesSecu150721",
-  "E_D_Descol012019",
-  "E_TousLogements150721",
-  "E_ToutesASE150721",
-  "E_H_ParentIsole",
-  "E_O_InsecuAliment",
-  "E_I_0Entourage",
-  "C_IOTF3normal0",
-  "E_M_Allophonie",
   "E_L_MobilitéRecente"
 )
 
-vars_analyse <- c(vars_forced, vars_envu, "CC6")
-
-# Enlever NA
-data_step <- data_age %>%
-  dplyr::select(all_of(vars_analyse)) %>%
-  filter(if_all(everything(), ~ !is.na(.)))
-nrow(data_step)
-table(data_step$CC6)
-
-# ---- Modèles de base et complet ----
-m_base <- glm(CC6 ~ I_Centre + Age_Classe, data = data_step, family = binomial)
-summary(m_base)
-
-m_complet <- glm(as.formula(paste("CC6 ~", paste(
-  c(vars_forced, vars_envu), collapse = " + "
-))), data = data_step, family = binomial)
-
-scope_cc6 <- list(lower = formula(m_base), upper = formula(m_complet))
-n_step <- nrow(data_step)
-
-# ---- Sélection pas à pas ----
-# AIC ascendant
-m_AIC_up   <- stepAIC(m_base, scope = scope_cc6, direction = "forward")
-# AIC descendant
-m_AIC_down <- stepAIC(m_complet, scope = scope_cc6, direction = "backward")
-# BIC ascendant
-m_BIC_up   <- stepAIC(m_base,
-                      scope = scope_cc6,
-                      direction = "forward",
-                      k = log(n_step))
-# BIC descendant
-m_BIC_down <- stepAIC(m_complet,
-                      scope = scope_cc6,
-                      direction = "backward",
-                      k = log(n_step))
-
-# ---- Comparaison des modèles ----
-modeles <- list(
-  "CC6 AIC ascendant"  = m_AIC_up,
-  "CC6 AIC descendant" = m_AIC_down,
-  "CC6 BIC ascendant"  = m_BIC_up,
-  "CC6 BIC descendant" = m_BIC_down
+# Vérifier les variables disponibles
+vars_a_verifier <- c(
+  "Age_Classe",
+  "C_Nbcaries",
+  "C_IndiceCO",
+  vars_niveau1,
+  vars_niveau3
 )
 
-comparaison <- data.frame(
-  modele = names(modeles),
-  AIC = sapply(modeles, AIC),
-  BIC = sapply(modeles, BIC),
-  n   = sapply(modeles, nobs),
-  variables = sapply(modeles, function(m)
-    paste(attr(
-      terms(m), "term.labels"
-    ), collapse = " + ")),
+setdiff(vars_a_verifier, names(data_age))
+
+# Vérifier les modalités et effectifs
+for (v in c(vars_niveau1, vars_niveau3)) {
+  
+  cat("\n----------------------------------\n")
+  cat("VARIABLE :", v, "\n")
+  cat("----------------------------------\n")
+  
+  print(table(data_age[[v]], useNA = "ifany"))
+  print(levels(data_age[[v]]))
+}
+
+# Vérifier la répartition de l'âge
+table(data_age$Age_Classe, useNA = "ifany")
+
+# Vérifier les effectifs des deux outcomes
+summary(data_age$C_Nbcaries)
+summary(data_age$C_IndiceCO)
+
+# Vérifier les données manquantes
+colSums(
+  is.na(data_age[, vars_a_verifier])
+)
+
+
+############################################################
+# PREPARATION DES DONNEES POUR LES MODELES
+############################################################
+
+# Niveau 1 : âge + logement + insécurité alimentaire
+d_C_N1 <- data_age %>%
+  dplyr::select(
+    C_Nbcaries,
+    Age_Classe,
+    E_TousLogements150721,
+    E_O_InsecuAliment
+  ) %>%
+  tidyr::drop_na()
+
+d_CO_N1 <- data_age %>%
+  dplyr::select(
+    C_IndiceCO,
+    Age_Classe,
+    E_TousLogements150721,
+    E_O_InsecuAliment
+  ) %>%
+  tidyr::drop_na()
+
+
+# Niveau 3 : âge + ASE + parent isolé + entourage + mobilité
+d_C_N3 <- data_age %>%
+  dplyr::select(
+    C_Nbcaries,
+    Age_Classe,
+    E_ToutesASE150721,
+    E_H_ParentIsole,
+    E_I_0Entourage,
+    E_L_MobilitéRecente
+  ) %>%
+  tidyr::drop_na()
+
+d_CO_N3 <- data_age %>%
+  dplyr::select(
+    C_IndiceCO,
+    Age_Classe,
+    E_ToutesASE150721,
+    E_H_ParentIsole,
+    E_I_0Entourage,
+    E_L_MobilitéRecente
+  ) %>%
+  tidyr::drop_na()
+
+
+# Vérification des effectifs
+cat("Niveau 1 - C :", nrow(d_C_N1), "\n")
+cat("Niveau 1 - CO :", nrow(d_CO_N1), "\n")
+cat("Niveau 3 - C :", nrow(d_C_N3), "\n")
+cat("Niveau 3 - CO :", nrow(d_CO_N3), "\n")
+
+
+
+############################################################
+# MODELES COMPLETS – NIVEAU 1
+############################################################
+
+m_C_N1 <- MASS::glm.nb(
+  C_Nbcaries ~ Age_Classe +
+    E_TousLogements150721 +
+    E_O_InsecuAliment,
+  data = d_C_N1
+)
+
+m_CO_N1 <- MASS::glm.nb(
+  C_IndiceCO ~ Age_Classe +
+    E_TousLogements150721 +
+    E_O_InsecuAliment,
+  data = d_CO_N1
+)
+
+
+############################################################
+# MODELES COMPLETS – NIVEAU 3
+############################################################
+
+m_C_N3 <- MASS::glm.nb(
+  C_Nbcaries ~ Age_Classe +
+    E_ToutesASE150721 +
+    E_H_ParentIsole +
+    E_I_0Entourage +
+    E_L_MobilitéRecente,
+  data = d_C_N3
+)
+
+m_CO_N3 <- MASS::glm.nb(
+  C_IndiceCO ~ Age_Classe +
+    E_ToutesASE150721 +
+    E_H_ParentIsole +
+    E_I_0Entourage +
+    E_L_MobilitéRecente,
+  data = d_CO_N3
+)
+
+
+############################################################
+# AIC ET BIC
+############################################################
+
+AIC(m_C_N1, m_CO_N1, m_C_N3, m_CO_N3)
+
+BIC(m_C_N1, m_CO_N1, m_C_N3, m_CO_N3)
+
+
+############################################################
+# SIGNIFICATIVITE GLOBALE DES VARIABLES
+############################################################
+
+drop1(m_C_N1, test = "Chisq")
+drop1(m_CO_N1, test = "Chisq")
+
+drop1(m_C_N3, test = "Chisq")
+drop1(m_CO_N3, test = "Chisq")
+
+
+############################################################
+# SELECTION AIC – NIVEAU 3
+# L'âge reste forcé dans tous les modèles
+############################################################
+
+# Modèle minimal : âge seul
+m_C_N3_min <- MASS::glm.nb(
+  C_Nbcaries ~ Age_Classe,
+  data = d_C_N3
+)
+
+m_CO_N3_min <- MASS::glm.nb(
+  C_IndiceCO ~ Age_Classe,
+  data = d_CO_N3
+)
+
+# Sélection ascendante
+m_C_N3_forward <- MASS::stepAIC(
+  m_C_N3_min,
+  scope = list(
+    lower = formula(m_C_N3_min),
+    upper = formula(m_C_N3)
+  ),
+  direction = "forward",
+  trace = TRUE
+)
+
+m_CO_N3_forward <- MASS::stepAIC(
+  m_CO_N3_min,
+  scope = list(
+    lower = formula(m_CO_N3_min),
+    upper = formula(m_CO_N3)
+  ),
+  direction = "forward",
+  trace = TRUE
+)
+
+############################################################
+# SELECTION DESCENDANTE – NIVEAU 3
+# Age_Classe est obligatoire
+############################################################
+
+m_C_N3_backward <- MASS::stepAIC(
+  m_C_N3,
+  scope = list(
+    lower = C_Nbcaries ~ Age_Classe,
+    upper = formula(m_C_N3)
+  ),
+  direction = "backward",
+  trace = TRUE
+)
+
+m_CO_N3_backward <- MASS::stepAIC(
+  m_CO_N3,
+  scope = list(
+    lower = C_IndiceCO ~ Age_Classe,
+    upper = formula(m_CO_N3)
+  ),
+  direction = "backward",
+  trace = TRUE
+)
+
+
+############################################################
+# COMPARAISON DES MODELES FINAUX
+############################################################
+
+# Niveau 1 : modèles complets
+AIC(m_C_N1, m_CO_N1)
+
+formula(m_C_N1)
+formula(m_CO_N1)
+
+# Niveau 3 : modèles sélectionnés
+AIC(
+  m_C_N3_forward,
+  m_C_N3_backward,
+  m_CO_N3_forward,
+  m_CO_N3_backward
+)
+
+# Formules finales
+formula(m_C_N3_forward)
+formula(m_C_N3_backward)
+
+formula(m_CO_N3_forward)
+formula(m_CO_N3_backward)
+
+############################################################
+# TABLEAUX DES IRR ET IC95%
+############################################################
+
+extraire_IRR <- function(modele) {
+  
+  coefs <- summary(modele)$coefficients
+  
+  resultat <- data.frame(
+    Variable = rownames(coefs),
+    IRR = exp(coefs[, "Estimate"]),
+    IC95_inf = exp(coefs[, "Estimate"] -
+                     1.96 * coefs[, "Std. Error"]),
+    IC95_sup = exp(coefs[, "Estimate"] +
+                     1.96 * coefs[, "Std. Error"]),
+    p_value = coefs[, "Pr(>|z|)"],
+    row.names = NULL
+  )
+  
+  resultat[-1, ] # Exclure l'intercept
+}
+
+
+# Modèles finaux
+resultats_IRR <- list(
+  C_Niveau1 = extraire_IRR(m_C_N1),
+  CO_Niveau1 = extraire_IRR(m_CO_N1),
+  C_Niveau3 = extraire_IRR(m_C_N3_forward),
+  CO_Niveau3 = extraire_IRR(m_CO_N3_forward)
+)
+
+# Afficher les résultats
+resultats_IRR
+levels(data_age$E_ToutesASE150721)
+
+
+
+
+
+
+
+
+# ---- Modèles finaux à exporter ----
+
+modeles_finaux <- list(
+  "Niveau1_C"  = m_C_N1,
+  "Niveau1_CO" = m_CO_N1,
+  "Niveau3_C"  = m_C_N3_backward,
+  "Niveau3_CO" = m_CO_N3_backward
+)
+
+# ---- Extraction des tableaux ----
+
+onglets <- list()
+
+# Tableau récapitulatif
+resume <- data.frame(
+  modele = names(modeles_finaux),
+  n = sapply(modeles_finaux, nobs),
+  AIC = round(sapply(modeles_finaux, AIC), 1),
+  BIC = round(sapply(modeles_finaux, BIC), 1),
   row.names = NULL
 )
-comparaison
 
-# ---- Odds ratios du modèle retenu (exemple) ----
-or_table <- function(m) {
-  est <- cbind(OR = exp(coef(m)), exp(confint.default(m)))
-  colnames(est) <- c("OR", "IC2.5", "IC97.5")
-  round(cbind(est, p = summary(m)$coefficients[, 4]), 3)
+onglets[["Resume_modeles"]] <- resume
+
+# Un tableau de résultats par modèle
+for (nom in names(modeles_finaux)) {
+  
+  tab <- tableau_exp(modeles_finaux[[nom]], "IRR")
+  
+  # Identification des variables associées aux coefficients
+  matrice <- model.matrix(modeles_finaux[[nom]])
+  assignation <- attr(matrice, "assign")
+  termes <- attr(terms(modeles_finaux[[nom]]), "term.labels")
+  
+  correspondance <- data.frame(
+    terme = colnames(matrice),
+    Variable = c("(Intercept)", termes)[assignation + 1]
+  )
+  
+  tab <- tab %>%
+    dplyr::left_join(correspondance, by = "terme") %>%
+    dplyr::filter(terme != "(Intercept)") %>%
+    dplyr::select(
+      Variable,
+      Modalite = terme,
+      IRR,
+      IC_bas,
+      IC_haut,
+      p,
+      p_global
+    )
+  
+  onglets[[nom]] <- tab
 }
-or_table(m_BIC_down)
-or_table(m_AIC_up)
-or_table(m_AIC_down)
 
+# ---- Export Excel ----
 
-m84 <- glm(CC6 ~ I_Centre + Age_Classe + M_cl6.26param84,
-           data = data_age,
-           family = binomial)
-summary(m84)
-or_table(m84)
-
-
-
-
-#################### Les deux glm demandés #######################
-
-
-
-age_secu <- glm(C_Nbcaries ~ Age_Classe + E_ToutesSecu150721,
-                    data = data_age,
-                    family = binomial)
-
-
-
-
-
-
-
-
-############ GLM BN : AXES 1 ET 2 DE L'ACM (axes bruts) #############
-# Scores des enfants (centrés-réduits) rattachés à data_age
-# (data_age = lignes de dataSAV avec I_IPPIsisDents == 1, même ordre que l'ACM)
-idx <- which(dataSAV$I_IPPIsisDents == 1)
-stopifnot(length(idx) == nrow(data_age))
-data_age$F1 <- as.numeric(scale(res$ind$coord[, 1]))[idx]
-data_age$F2 <- as.numeric(scale(res$ind$coord[, 2]))[idx]
-
-# Modèles : centre + âge (<6 / >=6) + F1 + F2
-m_C_ACM  <- glm.nb(C_Nbcaries ~ I_Centre + Age_Classe + F1 + F2, data = data_age)
-m_CO_ACM <- glm.nb(C_IndiceCO ~ I_Centre + Age_Classe + F1 + F2, data = data_age)
-
-summary(m_C_ACM)
-summary(m_CO_ACM)
-
-# IRR (+1 écart-type) avec IC95 % et p
-write.xlsx(
-  list(
-    C_BINOM_ACM  = tableau_exp(m_C_ACM, "IRR"),
-    CO_BINOM_ACM = tableau_exp(m_CO_ACM, "IRR")
-  ),
-  "glm_multivaries_ACM.xlsx"
+openxlsx::write.xlsx(
+  onglets,
+  "Resultats_modeles_multivaries_finaux.xlsx",
+  overwrite = TRUE
 )
-broom::tidy(m_C_ACM, exponentiate = TRUE, conf.int = TRUE)
-broom::tidy(m_CO_ACM, exponentiate = TRUE, conf.int = TRUE)
-
-
-
-
-
-
-############ GRAPHIQUES : indices C, CO et CC6 selon l'âge #############
-# Utilise data_age (enfants avec I_IPPIsisDents == 1)
-
-# ---- Nuage de points (jitter car valeurs entières) + courbe lissée ----
-plot_nuage <- function(y, titre) {
-  ggplot(data_age, aes(x = Age_An, y = .data[[y]])) +
-    geom_jitter(
-      width = 0.15,
-      height = 0.15,
-      alpha = 0.4,
-      colour = "firebrick"
-    ) +
-    geom_smooth(method = "loess",
-                colour = "black",
-                fill = "grey80") +
-    labs(x = "Âge (années)",
-         y = titre,
-         title = paste(titre, "selon l'âge")) +
-    theme_minimal()
-}
-p_C  <- plot_nuage("C_Nbcaries", "Nombre de caries (C)")
-p_CO <- plot_nuage("C_IndiceCO", "Indice CO")
-p_C
-p_CO
-
-# ---- Colonnes : nombre d'enfants avec CC6 par année d'âge ----
-# (événement = 2e modalité du facteur CC6)
-d_cc6 <- data_age %>%
-  filter(!is.na(CC6), !is.na(Age_An)) %>%
-  group_by(Age = floor(Age_An)) %>%
-  summarise(n_CC6 = sum(CC6 == levels(CC6)[2]), .groups = "drop")
-
-p_CC6 <- ggplot(d_cc6, aes(x = factor(Age), y = n_CC6)) +
-  geom_col(fill = "steelblue") +
-  geom_text(aes(label = n_CC6), vjust = -0.4, size = 3.5) +
-  labs(x = "Âge (années)", y = "Nombre d'enfants avec CC6", title = "Nombre d'enfants avec CC6 selon l'âge") +
-  theme_minimal()
-p_CC6
-
-# ---- Export (optionnel) ----
-ggsave("C_age.png",
-       p_C,
-       width = 7,
-       height = 5,
-       dpi = 300)
-ggsave("CO_age.png",
-       p_CO,
-       width = 7,
-       height = 5,
-       dpi = 300)
-ggsave(
-  "CC6_age.png",
-  p_CC6,
-  width = 7,
-  height = 5,
-  dpi = 300
-)
-
-
-
-
-#Effectifs par age 
-data_age %>%
-  mutate(Age_entier = floor(Age_An)) %>%
-  count(Age_entier, name = "Effectif") %>%
-  arrange(Age_entier)
-
-
-
-
 
